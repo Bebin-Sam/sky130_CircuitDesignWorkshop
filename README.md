@@ -35,6 +35,14 @@ Vgs is swept from 0 to 1.8V with Vds fixed at 1.8V. The current starts to flow a
 ## Day 3
 CMOS inverter voltage transfer characteristic (VTC), switching threshold and transient analysis for rise and fall delay.
 
+### Voltage transfer characteristic
+
+![Netlist](day3/day3_vtc_netlist.png)
+
+![VTC](day3/day3_vtc_plot.png)
+
+PMOS W = 0.84um, NMOS W = 0.36um, L = 0.15um for both (Wp/Wn = 2.33). Vin is swept from 0 to 1.8V. The output stays at 1.8V for low inputs and drops sharply to 0V around the middle. The switching threshold Vm (where Vout = Vin) is about 0.88V, close to Vdd/2.
+
 ## Day 4
 Noise margin of the CMOS inverter.
 
