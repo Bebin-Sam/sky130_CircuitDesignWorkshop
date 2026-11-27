@@ -1,1 +1,20 @@
 # sky130_CircuitDesignWorkshop
+
+Lab work for the VSD course "CMOS Circuit Design and SPICE Simulations using Sky130". All simulations are done in ngspice using the SkyWater 130nm (Sky130) models.
+
+Lab files are from https://github.com/kunalg123/sky130CircuitDesignWorkshop
+
+## Day 1
+NMOS drain current vs drain-source voltage (Id vs Vds) for a long channel device (W = 5um, L = 2um).
+
+## Day 2
+Id vs Vds and Id vs Vgs for a short channel device (W = 0.39um, L = 0.15um). Effect of velocity saturation and extraction of the threshold voltage.
+
+## Day 3
+CMOS inverter voltage transfer characteristic (VTC), switching threshold and transient analysis for rise and fall delay.
+
+## Day 4
+Noise margin of the CMOS inverter.
+
+## Day 5
+Inverter behaviour under supply voltage variation and device size variation.
