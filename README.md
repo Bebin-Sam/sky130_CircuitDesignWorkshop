@@ -69,3 +69,13 @@ PMOS W = 1um, NMOS W = 0.36um, L = 0.15um. The two points clicked on the VTC are
 
 ## Day 5
 Inverter behaviour under supply voltage variation and device size variation.
+
+### Supply voltage variation
+
+![Netlist](day5/day5_supplyvariation_netlist.png)
+
+![Supply variation](day5/day5_supplyvariation_plot.png)
+
+Vdd is reduced from 1.8V to 0.8V in steps of 0.2V using a dowhile loop, and the VTC is plotted for each value (dc1 = 1.8V ... dc6 = 0.8V). The inverter still switches cleanly even at 0.8V, and the switching point moves to lower input voltages as Vdd goes down.
+
+For the 1.8V curve, the two clicked points are (0.729, 1.75) and (1.046, 0.045), which gives a gain of about 1.70 / 0.32 = 5.4 between them.
