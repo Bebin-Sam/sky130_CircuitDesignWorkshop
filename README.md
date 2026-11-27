@@ -43,6 +43,16 @@ CMOS inverter voltage transfer characteristic (VTC), switching threshold and tra
 
 PMOS W = 0.84um, NMOS W = 0.36um, L = 0.15um for both (Wp/Wn = 2.33). Vin is swept from 0 to 1.8V. The output stays at 1.8V for low inputs and drops sharply to 0V around the middle. The switching threshold Vm (where Vout = Vin) is about 0.88V, close to Vdd/2.
 
+### Transient analysis
+
+![Netlist](day3/day3_tran_netlist.png)
+
+![Transient](day3/day3_tran_plot.png)
+
+Same inverter with a 50fF load, driven by a 0 to 1.8V pulse (period 4ns). Delays are measured between the 0.9V (50%) points of the input and output. The second plot is zoomed in around 0.9V.
+
+Rise delay (input falling, output rising) is about 0.35ns. Fall delay (input rising, output falling) is about 0.31ns. The PMOS is made wider than the NMOS so the two delays come out close to each other.
+
 ## Day 4
 Noise margin of the CMOS inverter.
 
