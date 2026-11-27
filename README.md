@@ -7,6 +7,12 @@ Lab files are from https://github.com/kunalg123/sky130CircuitDesignWorkshop
 ## Day 1
 NMOS drain current vs drain-source voltage (Id vs Vds) for a long channel device (W = 5um, L = 2um).
 
+![Netlist](day1/day1_idvds_netlist.png)
+
+![Id vs Vds](day1/day1_idvds_plot.png)
+
+Vgs is swept from 0 to 1.8V in steps of 0.2V. The current rises linearly at low Vds and then saturates. Peak drain current at Vgs = Vds = 1.8V is about 377uA.
+
 ## Day 2
 Id vs Vds and Id vs Vgs for a short channel device (W = 0.39um, L = 0.15um). Effect of velocity saturation and extraction of the threshold voltage.
 
