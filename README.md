@@ -79,3 +79,11 @@ Inverter behaviour under supply voltage variation and device size variation.
 Vdd is reduced from 1.8V to 0.8V in steps of 0.2V using a dowhile loop, and the VTC is plotted for each value (dc1 = 1.8V ... dc6 = 0.8V). The inverter still switches cleanly even at 0.8V, and the switching point moves to lower input voltages as Vdd goes down.
 
 For the 1.8V curve, the two clicked points are (0.729, 1.75) and (1.046, 0.045), which gives a gain of about 1.70 / 0.32 = 5.4 between them.
+
+### Device variation
+
+![Netlist](day5/day5_devicevariation_netlist.png)
+
+![Device variation](day5/day5_devicevariation_plot.png)
+
+PMOS W = 7um, NMOS W = 0.42um (Wp/Wn = 16.7). With a much stronger PMOS the VTC shifts to the right and the switching threshold Vm moves up to about 0.99V, compared to 0.88V for the Day 3 inverter (Wp/Wn = 2.33). The output still swings fully from 1.8V to 0V, so the inverter stays robust even with a large change in device size.
