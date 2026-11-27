@@ -16,6 +16,14 @@ Vgs is swept from 0 to 1.8V in steps of 0.2V. The current rises linearly at low 
 ## Day 2
 Id vs Vds and Id vs Vgs for a short channel device (W = 0.39um, L = 0.15um). Effect of velocity saturation and extraction of the threshold voltage.
 
+### Id vs Vds
+
+![Netlist](day2/day2_idvds_netlist.png)
+
+![Id vs Vds](day2/day2_idvds_plot.png)
+
+Peak drain current at Vgs = Vds = 1.8V is about 197uA. The W/L ratio is almost the same as the Day 1 device (2.6 vs 2.5), but the current is much lower because of velocity saturation in the short channel. The curves also saturate at a lower Vds.
+
 ## Day 3
 CMOS inverter voltage transfer characteristic (VTC), switching threshold and transient analysis for rise and fall delay.
 
