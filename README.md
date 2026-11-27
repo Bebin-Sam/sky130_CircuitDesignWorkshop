@@ -56,5 +56,16 @@ Rise delay (input falling, output rising) is about 0.35ns. Fall delay (input ris
 ## Day 4
 Noise margin of the CMOS inverter.
 
+![Netlist](day4/day4_noisemargin_netlist.png)
+
+![VTC](day4/day4_noisemargin_plot.png)
+
+PMOS W = 1um, NMOS W = 0.36um, L = 0.15um. The two points clicked on the VTC are where the slope is about -1.
+
+- VIL = 0.724V, VOH = 1.759V
+- VIH = 0.98V, VOL = 0.105V
+- NMH = VOH - VIH = 0.779V
+- NML = VIL - VOL = 0.619V
+
 ## Day 5
 Inverter behaviour under supply voltage variation and device size variation.
