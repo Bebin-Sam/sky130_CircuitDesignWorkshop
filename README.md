@@ -24,6 +24,14 @@ Id vs Vds and Id vs Vgs for a short channel device (W = 0.39um, L = 0.15um). Eff
 
 Peak drain current at Vgs = Vds = 1.8V is about 197uA. The W/L ratio is almost the same as the Day 1 device (2.6 vs 2.5), but the current is much lower because of velocity saturation in the short channel. The curves also saturate at a lower Vds.
 
+### Id vs Vgs
+
+![Netlist](day2/day2_idvgs_netlist.png)
+
+![Id vs Vgs](day2/day2_idvgs_plot.png)
+
+Vgs is swept from 0 to 1.8V with Vds fixed at 1.8V. The current starts to flow at about 0.6V and then rises almost linearly, which is the velocity saturation behaviour. Extending the straight part of the curve down to Id = 0 gives a threshold voltage of about 0.8V.
+
 ## Day 3
 CMOS inverter voltage transfer characteristic (VTC), switching threshold and transient analysis for rise and fall delay.
 
