@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Budget</title>
 <meta name="claude:search" content="A personal budget app for tracking monthly income and expenses. You add transactions by category, set a spending limit for each category, and see what is left to spend, budget progress bars, a category donut chart and a six-month trend. Black and white with a mint accent, built mobile-first like a money tracker or expense manager app.">
@@ -12,7 +13,7 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0b;--ink:#f2f2f2;--mute:#9a9a9a;--line:#232323;--card:#161616;--hero:#0b0b0b;--hink:#b8f5d0;--bad:#ff8a80;--good:#b8f5d0;--sheet:#141414}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b0b0b;--ink:#f2f2f2;--mute:#9a9a9a;--line:#232323;--card:#161616;--hero:#0b0b0b;--hink:#b8f5d0;--bad:#ff8a80;--good:#b8f5d0;--sheet:#141414}}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(156px + env(safe-area-inset-bottom))}
 h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.01em}
 h2{font-size:20px;margin:28px 0 12px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -103,8 +104,17 @@ button{cursor:pointer}
 .bmeta{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
 .bmeta .over{color:var(--bad);font-weight:600}
 .lim{width:110px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;text-align:right}
+.ftot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:4px 0 10px}
+.ftot div{background:var(--card);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--mute)}
+.ftot b{display:block;color:var(--ink);font:700 20px "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.fr summary{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;list-style:none}
+.fr summary::-webkit-details-marker{display:none}
+.fr .mid{flex:1}.fr .in{padding-left:16px}
+.rev{background:var(--card);border-radius:14px;padding:14px;margin-top:16px;font-size:14px}
+.rev p{margin:6px 0 10px;overflow-wrap:anywhere}
+.rev .act{margin-top:0}.rev .act button{padding:11px 16px}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
-.search{flex:1 1 200px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
+.search{flex:1 1 100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
 .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:10px 16px;min-height:44px;font-size:14px;font-weight:500}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .donut{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:20px;align-items:center}
@@ -126,6 +136,7 @@ button{cursor:pointer}
   <button id="upd" class="upd" hidden></button>
 
   <section class="view on" id="v-home">
+    <div id="review"></div>
     <h2>Budgets</h2>
     <div id="homeBudgets"></div>
     <h2>Recent</h2>
@@ -134,12 +145,19 @@ button{cursor:pointer}
 
   <section class="view" id="v-list">
     <div class="tools">
-      <input class="search" id="q" type="search" placeholder="Search notes or categories" aria-label="Search">
+      <input class="search" id="q" type="search" placeholder="Search names, notes or categories" aria-label="Search">
       <button class="chip on" data-f="all">All</button>
       <button class="chip" data-f="exp">Spent</button>
       <button class="chip" data-f="inc">Income</button>
     </div>
     <div id="list"></div>
+  </section>
+
+  <section class="view" id="v-friends">
+    <h2>Friends</h2>
+    <p style="color:var(--mute);font-size:14px;margin-top:-6px">Money between you and other people, all time. Tap a name to see each payment.</p>
+    <div class="ftot" id="frTot"></div>
+    <div id="frList"></div>
   </section>
 
   <section class="view" id="v-budgets">
@@ -162,18 +180,19 @@ button{cursor:pointer}
 .nav .wrap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center}
 .nav button{border:0;background:none;display:grid;justify-items:center;gap:2px;font-size:12px;padding:10px 0;color:var(--mute)}
 .nav button.on{color:var(--ink);font-weight:600}
-.nav .add{width:56px;height:56px;border-radius:18px;background:var(--ink);color:var(--bg);margin:-22px auto 0;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25);padding:0}
-.nav .add .ic{width:26px;height:26px;stroke-width:2.2}
+.fab{position:fixed;right:max(16px,calc(50% - 364px));bottom:calc(80px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border:0;border-radius:18px;background:var(--ink);color:var(--bg);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.fab .ic{width:26px;height:26px;stroke-width:2.2}
 </style>
 <nav class="nav" aria-label="Sections">
   <div class="wrap">
     <button data-v="home" class="on"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></svg>Home</button>
     <button data-v="list"><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Activity</button>
-    <button class="add" id="openAdd" aria-label="Add transaction"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-v="friends"><svg class="ic" viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2.300.700 3.500 2.700 3.500 5.500"/></svg>Friends</button>
     <button data-v="budgets"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12V4M12 12l6 4"/></svg>Budgets</button>
     <button data-v="stats"><svg class="ic" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Stats</button>
   </div>
 </nav>
+<button class="fab" id="openAdd" aria-label="Add transaction"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <style>
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:none;align-items:flex-end;justify-content:center}
@@ -200,7 +219,7 @@ button{cursor:pointer}
 .ghost{border:1px solid var(--line);background:none;border-radius:14px;padding:15px 18px;font-weight:600}
 .danger{color:var(--bad)}
 .err{color:var(--bad);font-size:14px;min-height:1.2em;margin:4px 0 0}
-.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:10px;z-index:20;font-size:14px;max-width:calc(100% - 32px)}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:10px;z-index:20;font-size:14px;max-width:calc(100% - 32px)}
 .toast.on{display:flex}
 .upd{display:flex;width:100%;margin-top:16px;border:0;border-radius:14px;padding:14px 16px;background:var(--ink);color:var(--bg);font-weight:600;text-align:left;min-height:52px;align-items:center}
 .cols{display:flex;flex-wrap:wrap;gap:10px}
@@ -216,6 +235,7 @@ button{cursor:pointer}
     <p class="err" id="fErr"></p>
     <span class="lbl">Category</span>
     <div class="cats" id="fCats"></div>
+    <label class="lbl" for="fWho" id="fWhoL">Paid to</label><input class="fld" id="fWho" placeholder="Shop or person (optional)" maxlength="40" list="whoList"><datalist id="whoList"></datalist>
     <div class="two">
       <div><label class="lbl" for="fDate">Date</label><input class="fld" type="date" id="fDate"></div>
       <div><label class="lbl" for="fNote">Note</label><input class="fld" id="fNote" placeholder="Optional"></div>
@@ -243,6 +263,13 @@ button{cursor:pointer}
     <span class="lbl">App</span>
     <div class="act" style="margin-top:0"><button class="ghost" id="chk" style="flex:1">Check for updates</button></div>
     <p class="err" id="chkMsg" style="color:var(--mute)"></p>
+    <span class="lbl">Bank SMS</span>
+    <p id="smMsg" style="font-size:14px;color:var(--mute);margin:0 0 10px"></p>
+    <div id="smOff" hidden>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:14px"><input type="checkbox" id="smMonth" checked style="width:20px;height:20px;accent-color:var(--ink)">Also add this month’s earlier messages</label>
+      <div class="act" style="margin-top:4px"><button class="ghost" id="smGo" style="flex:1">Turn on</button></div>
+    </div>
+    <div class="act" id="smOn" style="margin-top:0" hidden><button class="ghost" id="smNow" style="flex:1">Check now</button><button class="ghost" id="smStop">Turn off</button></div>
     <span class="lbl">Backup</span>
     <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Your data is saved on this device. Copy a backup now and then to keep it safe.</p>
     <div class="act" style="margin-top:0"><button class="ghost" id="copyBk" style="flex:1">Copy backup</button></div>
@@ -274,8 +301,9 @@ button{cursor:pointer}
 {
 const KEY='budget.v1';
 const ICON={food:'M3 11h18M5 11a7 7 0 0 0 14 0M12 4v3',transport:'M5 17h14v-5l-2-5H7l-2 5zM7 17v2M17 17v2M5 12h14',shopping:'M6 8h12l-1 12H7zM9 8a3 3 0 0 1 6 0',bills:'M13 3 5 14h6l-1 7 8-11h-6z',rent:'M4 11 12 4l8 7v9H4zM10 20v-5h4v5',health:'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',edu:'M4 5h7v14H4zM13 5h7v14h-7z',fun:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',other:'M6 12h.01M12 12h.01M18 12h.01',salary:'M4 8h16v11H4zM9 8V5h6v3M4 13h16',allow:'M4 7h15v12H4zM4 7l11-3v3M15 13h2',gift:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-2-4-6-3-4 0M12 7c2-4 6-3 4 0'};
-const CATS={exp:[['food','Food','#e0902a'],['transport','Transport','#3a6ea5'],['shopping','Shopping','#c2417a'],['bills','Bills','#7b5ea7'],['rent','Rent','#2a9d8f'],['health','Health','#d1495b'],['edu','Education','#4a7c59'],['fun','Fun','#e76f51'],['other','Other','#7d8597']],inc:[['salary','Salary','#16794a'],['allow','Allowance','#2a9d8f'],['gift','Gift','#c2417a'],['otherin','Other','#7d8597']]};
-ICON.otherin=ICON.other;
+const CATS={exp:[['food','Food','#e0902a'],['transport','Transport','#3a6ea5'],['shopping','Shopping','#c2417a'],['bills','Bills','#7b5ea7'],['rent','Rent','#2a9d8f'],['health','Health','#d1495b'],['edu','Education','#4a7c59'],['fun','Fun','#e76f51'],['friend','Friends','#0f8a8a'],['other','Other','#7d8597']],inc:[['salary','Salary','#16794a'],['allow','Allowance','#2a9d8f'],['gift','Gift','#c2417a'],['friendin','Friends','#0f8a8a'],['otherin','Other','#7d8597']]};
+ICON.otherin=ICON.other;ICON.friend=ICON.friendin='M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2.300.700 3.500 2.700 3.500 5.500';
+const isFr=t=>t.cat==='friend'||t.cat==='friendin';
 let ALL={};
 const cats=t=>CATS[t].concat((S.cats||[]).filter(c=>c.t===t).map(c=>[c.id,c.name,c.col]));
 const build=()=>{ALL={};for(const t in CATS)for(const [id,name,col] of cats(t))ALL[id]={id,name,col,t}};
@@ -292,10 +320,10 @@ const dot=c=>`<span class="dot" style="background:${esc(c.col)}">${ICON[c.id]?ic
 
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-const APPV='1.4';
+const APPV='1.5';
 if(!S||!Array.isArray(S.tx))S={v:2,cur:'INR',tx:[],budgets:{}};
 S.tx=S.tx.filter(t=>!t.sample);S.v=2;
-S.cats=S.cats||[];build();
+S.cats=S.cats||[];S.rules=S.rules||{};build();
 let noStore=false;
 // ---- change tracking: every entry, limit, category and the currency carries its own time stamp ----
 // S.m[key]={u:time,d:1 if deleted}. Keys: t_<entry>, b_<limit>, c_<category>, cur.
@@ -306,7 +334,7 @@ if(!S.m){
   if(S.su>1){S.m.cur={u:S.su};for(const c in S.budgets)S.m['b_'+c]={u:S.su};for(const c of S.cats)S.m['c_'+c.id]={u:S.su}}
 }
 delete S.dead;delete S.su;for(const t of S.tx)delete t.u;
-function items(){const o={cur:S.cur};for(const t of S.tx)o['t_'+t.id]=t;for(const c in S.budgets)o['b_'+c]=S.budgets[c];for(const c of S.cats)o['c_'+c.id]=c;return o}
+function items(){const o={cur:S.cur};for(const t of S.tx)o['t_'+t.id]=t;for(const c in S.budgets)o['b_'+c]=S.budgets[c];for(const c of S.cats)o['c_'+c.id]=c;for(const k in S.rules)o['r_'+k]=S.rules[k];return o}
 let shadow={};
 const snapShadow=()=>{shadow={};const o=items();for(const k in o)shadow[k]=JSON.stringify(o[k])};
 snapShadow();for(const k in shadow)if(!S.m[k]||S.m[k].d)S.m[k]={u:1};
@@ -342,13 +370,15 @@ function local(){const o=items(),r={};for(const k in S.m)r[k]=S.m[k].d||!(k in o
 function put(k,e){
   const id=k.slice(2),v=e.v;S.m[k]=e.d?{u:e.u,d:1}:{u:e.u};
   if(k==='cur'){if(!e.d)S.cur=v}
+  else if(k.startsWith('r_')){if(e.d)delete S.rules[id];else S.rules[id]=v}
   else if(k.startsWith('b_')){if(e.d)delete S.budgets[id];else S.budgets[id]=v}
   else{const f=k.startsWith('t_')?'tx':'cats',i=S[f].findIndex(x=>String(x.id)===id);if(e.d){if(i>=0)S[f].splice(i,1)}else if(i>=0)S[f][i]=v;else S[f].push(v)}
 }
 // Merge the other devices' changes in; returns true if we have something they lack.
+let extra={};
 function merge(rem){
-  const loc=local();let got=false,give=false;
-  for(const k in rem){const r=rem[k],l=loc[k];if(!/^(t_|b_|c_|cur$)/.test(k)||!r||!(r.u>0))continue;if(!l||beats(r,l)){put(k,r);got=true}else if(beats(l,r))give=true}
+  const loc=local();let got=false,give=false;extra={};
+  for(const k in rem){const r=rem[k],l=loc[k];if(!/^(t_|b_|c_|r_|cur$)/.test(k)){extra[k]=r;continue}if(!r||!(r.u>0))continue;if(!l||beats(r,l)){put(k,r);got=true}else if(beats(l,r))give=true}
   for(const k in loc)if(!(k in rem))give=true;
   if(got){build();snapShadow();for(const c in S.budgets)if(!ALL[c])delete S.budgets[c];if(stamp())give=true;persist();$('sCur').value=S.cur;render()}
   return give;
@@ -378,7 +408,7 @@ async function sync(){
         if(C!==mine)return;
       }else if(f.s!==404){repoOk=false;throw new SyncErr('GitHub isn’t answering right now ('+f.s+'). It will try again.')}
       if(!merge(rem)){done=true;break}
-      const p=await gh(path,{method:'PUT',body:{message:'Sync',content:enc(JSON.stringify({v:1,items:local()})),...(sha?{sha}:{})}});
+      const p=await gh(path,{method:'PUT',body:{message:'Sync',content:enc(JSON.stringify({v:1,items:{...extra,...local()}})),...(sha?{sha}:{})}});
       if(p.s===200||p.s===201)done=true;
       else if(p.s===409||p.s===422)await new Promise(r=>setTimeout(r,400+Math.random()*900)); // other device saved first: merge again
       else{repoOk=false;throw new SyncErr(p.s===403||p.s===404?'The key can read but not save. Make a new key with Contents set to “Read and write”.':'GitHub didn’t save ('+p.s+'). It will try again.')}
@@ -402,12 +432,13 @@ save();
 let cur=new Date(),view='home',filter='all',q='',form={type:'exp',cat:'food',id:null},undoTx=null,tt;
 const M=()=>`${cur.getFullYear()}-${pad(cur.getMonth()+1)}`;
 const fmt=(n,sign)=>{let s;try{s=new Intl.NumberFormat(undefined,{style:'currency',currency:S.cur}).format(Math.abs(n))}catch(e){s=Math.abs(n).toFixed(2)+' '+S.cur}return(n<0?'−':sign&&n>0?'+':'')+s};
+const byNew=(a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0)||String(b.id).localeCompare(String(a.id));
 const monthTx=k=>S.tx.filter(t=>mkey(t.date)===k);
 const sums=k=>{let i=0,e=0;const by={};for(const t of monthTx(k)){if(t.type==='inc')i+=t.amt;else{e+=t.amt;by[t.cat]=(by[t.cat]||0)+t.amt}}return{i,e,by}};
 const dayLabel=s=>{const[y,m,d]=s.split('-').map(Number),dt=new Date(y,m-1,d),t=today();if(s===t)return'Today';const yd=new Date();yd.setDate(yd.getDate()-1);if(s===ymd(yd))return'Yesterday';return dt.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})};
 
 const TRASH='<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-function txRow(t){const c=ALL[t.cat]||ALL.other;return`<div class="row" data-id="${esc(t.id)}"><button class="rmain">${dot(c)}<span class="mid"><span class="t">${esc(c.name)}</span><span class="s">${esc(t.note||'')}${t.note?' · ':''}${esc(dayLabel(t.date))}</span></span><span class="amt ${t.type==='inc'?'in':''}">${fmt(t.type==='inc'?t.amt:-t.amt,true)}</span></button><button class="ibtn del" aria-label="Delete">${TRASH}</button></div>`}
+function txRow(t){const c=ALL[t.cat]||ALL.other;return`<div class="row" data-id="${esc(t.id)}"><button class="rmain">${dot(c)}<span class="mid"><span class="t">${esc(t.who||c.name)}</span><span class="s">${esc([t.who?c.name:'',t.note||'',dayLabel(t.date),t.src==='sms'?'SMS':''].filter(Boolean).join(' · '))}</span></span><span class="amt ${t.type==='inc'?'in':''}">${fmt(t.type==='inc'?t.amt:-t.amt,true)}</span></button><button class="ibtn del" aria-label="Delete">${TRASH}</button></div>`}
 function budRow(id,spent,edit){
   const c=ALL[id],lim=+S.budgets[id]||0,p=lim?Math.min(100,spent/lim*100):0,over=lim&&spent>lim;
   const meta=lim?(over?`<span class="over">${fmt(spent-lim)} over</span>`:`<span>${fmt(lim-spent)} left</span>`):'<span>No limit</span>';
@@ -425,13 +456,14 @@ function render(){
   // home
   const bIds=Object.keys(S.budgets).filter(c=>+S.budgets[c]>0).sort((a,b)=>(by[b]||0)/S.budgets[b]-(by[a]||0)/S.budgets[a]);
   $('homeBudgets').innerHTML=bIds.length?bIds.slice(0,4).map(c=>budRow(c,by[c]||0)).join(''):'<p class="empty">No limits yet. Set them in Budgets.</p>';
-  const mt=monthTx(k).sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id)));
+  const mt=monthTx(k).sort(byNew);
   $('recent').innerHTML=mt.length?mt.slice(0,6).map(txRow).join(''):'<p class="empty">Nothing this month yet. Tap + to add.</p>';
   // list
   const ql=q.trim().toLowerCase();
-  const lt=mt.filter(t=>(filter==='all'||t.type===filter)&&(!ql||(t.note||'').toLowerCase().includes(ql)||(ALL[t.cat]?.name||'').toLowerCase().includes(ql)));
+  const lt=mt.filter(t=>(filter==='all'||t.type===filter)&&(!ql||(t.note||'').toLowerCase().includes(ql)||(t.who||'').toLowerCase().includes(ql)||(ALL[t.cat]?.name||'').toLowerCase().includes(ql)));
   let h='',last='';for(const t of lt){if(t.date!==last){h+=`<div class="day">${esc(dayLabel(t.date))}</div>`;last=t.date}h+=txRow(t)}
   $('list').innerHTML=h||'<p class="empty">No transactions found.</p>';
+  drawFriends();
   // budgets
   $('noStore').hidden=!noStore;
   $('bud').innerHTML=cats('exp').map(([c])=>budRow(c,by[c]||0,true)).join('');
@@ -489,14 +521,14 @@ function open(id){$(id).classList.add('on')}
 function close(){document.querySelectorAll('.scrim').forEach(s=>s.classList.remove('on'))}
 document.querySelectorAll('.scrim').forEach(s=>s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]'))close()}));
 addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-function drawCats(){$('fCats').innerHTML=cats(form.type).map(([id])=>`<button type="button" data-c="${id}" class="${id===form.cat?'on':''}">${dot(ALL[id])}${esc(ALL[id].name)}</button>`).join('');document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===form.type))}
+function drawCats(){$('fWhoL').textContent=form.type==='inc'?'Received from':'Paid to';$('fCats').innerHTML=cats(form.type).map(([id])=>`<button type="button" data-c="${id}" class="${id===form.cat?'on':''}">${dot(ALL[id])}${esc(ALL[id].name)}</button>`).join('');document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===form.type))}
 function curSym(){try{return new Intl.NumberFormat(undefined,{style:'currency',currency:S.cur}).formatToParts(0).find(p=>p.type==='currency').value}catch(e){return S.cur}}
-function openAdd(t){
-  form=t?{type:t.type,cat:t.cat,id:t.id}:{type:'exp',cat:'food',id:null};
-  $('addTitle').textContent=t?'Edit transaction':'New transaction';
-  $('fAmt').value=t?t.amt:'';$('fNote').value=t?.note||'';
+function openAdd(t,rev){
+  form=t?{type:t.type,cat:t.cat,id:t.id,rev}:{type:'exp',cat:'food',id:null};
+  $('addTitle').textContent=t&&!rev?'Edit transaction':'New transaction';
+  $('fAmt').value=t?.amt||'';$('fNote').value=t?.note||'';$('fWho').value=t?.who||'';$('whoList').innerHTML=[...new Set(S.tx.filter(x=>x.who&&isFr(x)).map(x=>x.who))].slice(0,60).map(w=>`<option value="${esc(w)}">`).join('');
   const k=M();$('fDate').value=t?t.date:(k===mkey(today())?today():k+'-01');
-  $('fDel').hidden=!t;$('fErr').textContent='';$('curSym').textContent=curSym();
+  $('fDel').hidden=!t||!!rev;$('fErr').textContent='';$('curSym').textContent=curSym();
   drawCats();open('addScrim');setTimeout(()=>$('fAmt').focus(),60);
 }
 $('openAdd').onclick=()=>openAdd();
@@ -506,8 +538,12 @@ $('addForm').onsubmit=e=>{
   e.preventDefault();
   const a=parseFloat($('fAmt').value.replace(/[^\d.,]/g,'').replace(',','.'));
   if(!(a>0)){$('fErr').textContent='Enter an amount above zero.';return}
-  const date=$('fDate').value||today(),t={id:form.id||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:form.type,cat:form.cat,amt:Math.round(a*1000)/1000,note:$('fNote').value.trim(),date};
-  if(S.tx.some(x=>x.id===form.id))S.tx=S.tx.map(x=>x.id===form.id?t:x);else S.tx.push(t);
+  const date=$('fDate').value||today(),old=S.tx.find(x=>x.id===form.id),who=$('fWho').value.trim();
+  const t={...old,...(form.rev?{src:'sms'}:{}),id:form.id||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:form.type,cat:form.cat,amt:Math.round(a*1000)/1000,note:$('fNote').value.trim(),date,at:old?.at||Date.now()};
+  if(who)t.who=who;else delete t.who;
+  if(old)S.tx=S.tx.map(x=>x.id===form.id?t:x);else S.tx.push(t);
+  if(form.rev){SL.review=SL.review.filter(x=>x.id!==form.rev);saveSL()}
+  if(old&&old.raw)learn(old,t);
   save();close();const[y,m]=date.split('-').map(Number);cur=new Date(y,m-1,1);render();toast(form.id?'Saved':'Added',null);
 };
 $('fDel').onclick=()=>{close();delTx(String(form.id))};
@@ -516,14 +552,148 @@ document.addEventListener('click',e=>{const r=e.target.closest('.row[data-id]');
 function toast(msg,t){undoTx=t;$('toastT').textContent=msg;$('undo').hidden=!t;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),t?5000:1800)}
 $('undo').onclick=()=>{if(undoTx){S.tx.push(undoTx);undoTx=null;save();render()}$('toast').classList.remove('on')};
 
+// friends
+function drawFriends(){
+  const g={};let out=0,inn=0;
+  for(const t of S.tx)if(isFr(t)){const n=t.who||'No name',k='k'+n.toLowerCase();const p=g[k]=g[k]||{n,o:0,i:0,l:[]};p.l.push(t);if(t.type==='inc'){p.i+=t.amt;inn+=t.amt}else{p.o+=t.amt;out+=t.amt}}
+  $('frTot').innerHTML=`<div>You sent<b>${esc(fmt(out))}</b></div><div>You received<b>${esc(fmt(inn))}</b></div>`;
+  const op=new Set([...document.querySelectorAll('.fr[open]')].map(d=>d.dataset.k)),ps=Object.entries(g);for(const[,p]of ps)p.l.sort(byNew);
+  ps.sort((a,b)=>byNew(a[1].l[0],b[1].l[0]));
+  $('frList').innerHTML=ps.length?ps.map(([k,p])=>{const d=p.i-p.o;return`<details class="fr" data-k="${esc(k)}"${op.has(k)?' open':''}><summary>${dot({id:'',name:p.n,col:ALL.friend.col})}<span class="mid"><b>${esc(p.n)}</b><div class="bmeta" style="margin:0"><span>Sent ${esc(fmt(p.o))} · Received ${esc(fmt(p.i))}</span></div></span><span class="amt ${d>0?'in':''}">${esc(fmt(d,true))}</span></summary><div class="in">${p.l.map(txRow).join('')}</div></details>`}).join(''):'<p class="empty">No payments with people yet. Pick the Friends category when you add one, or turn on Bank SMS in Settings.</p>';
+}
+// ---- reading bank SMS ----
+const SMS_SHOPS=[['food',/swiggy|zomato|domino|pizza|kfc|mcdonald|burger|subway|starbucks|\bccd\b|cafe|coffee|bakery|bakes|restaurant|hotel|canteen|\bmess\b|biryani|\btea\b|chai|juice|foods?\b|kitchen|dhaba|eats|blinkit|zepto|instamart|bigbasket|dunzo|grocer|supermarket|mart\b|provision|fresh|milk|dairy|sweets|catering/i],['transport',/uber|\bola\b|rapido|irctc|railway|redbus|metro|ksrtc|\bbus\b|petrol|fuel|filling|hpcl|bpcl|\biocl?\b|indian ?oil|bharat petroleum|fastag|toll|parking|indigo|air india|makemytrip|ixigo|namma yatri|travels?\b/i],['bills',/\bjio\b|airtel|vodafone|\bvi\b|bsnl|recharge|electric|kseb|bescom|broadband|water|\bgas\b|\bdth\b|tata ?play|insurance|\blic\b/i],['fun',/netflix|spotify|hotstar|prime ?video|bookmyshow|\bpvr\b|\binox\b|steam|playstation|xbox|google ?play|youtube|cinema|theatre|gaming|discord/i],['health',/pharma|medical|medico|hospital|clinic|apollo|1mg|netmeds|\bdr\b|dental|diagnost|gym|fitness/i],['edu',/udemy|coursera|college|university|school|institute|iiit|\biit\b|\bnit\b|book ?s?(tore|hop|tall)|stationer|xerox|photostat|print|exam|claude|anthropic|openai|github/i],['rent',/\brent\b|hostel|\bpg\b|housing|nobroker/i],['shopping',/amazon|flipkart|myntra|meesho|ajio|nykaa|croma|reliance|dmart|decathlon|lifestyle|trends|\bmax\b|zudio|ikea|lenskart|textile|fashion|garment|footwear|electronics|mobiles?\b|store|traders|enterprise|bazaar/i]];
+const SMS_BIZ=/\b(pvt|ltd|llp|limited|private|inc|india|services?|solutions?|technolog|agenc|company|corporation|corp|shop|stall|stores?|centre|center|payments?|merchant|vyapar|online|retail|industries|studio|salon|bank)\b|bharatpe|paytm|razorpay|payu|cashfree|ccavenue|billdesk|phonepe|gpay|pinelabs|eazypay|euronet/i;
+const SMS_BIZVPA=/^(paytmqr|paytm[-.]|bharatpe|q\d{5,}|gpay-|eazypay|vyapar|ibkpos|pos\.|getepay|.*(rzp|razorpay|payu|cashfree|billdesk|ccavenue|merchant|\.stores?|bharatpe))/i;
+const smsShop=n=>{for(const[c,r]of SMS_SHOPS)if(r.test(n))return c;return null};
+const smsHash=s=>{let a=5381,b=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=(a*33^c)>>>0;b=(b*31+c)>>>0}return a.toString(36)+b.toString(36)};
+const smsTitle=s=>/[a-z]/.test(s)&&/[A-Z]/.test(s)?s:s.toLowerCase().replace(/(^|[\s.&'-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+function smsClean(s){
+  s=s.replace(/^\s*(?:vpa|upi id|mr\.?|mrs\.?|ms\.?|m\/s\.?|merchant)\s+/i,'');
+  const cut=s.search(/\s+(?:on\s+(?:date\s+)?\d|on\s+[a-z]{3,9}\.?\s?\d|ref\b|refno|rrn|upi\b|via\b|thru\b|through\b|using\b|avl|avail|a?bal\b|not you|if not|dated|dt\b|at\s+\d|from\b|for\s+(?:rs|inr|upi)|has\b|is\b|was\b|credited|debited|info\b|a\/c|txn|with\b|towards\b|- )|[\n;(,|]|\.\s|\.$|\.(?=\s*(?:upi|ref|not|avl|small|if|bal|call|info))/i);
+  if(cut>=0)s=s.slice(0,cut);
+  return s.replace(/[\s.\-:*\/]+$/,'').replace(/^[\s.\-:*\/]+/,'').slice(0,40).trim();
+}
+const smsBad=s=>!/[a-z]{2}|@/i.test(s)||/^(rs|inr|₹|your|ur|you\b|a\/?c\b|acct|account|block|dispute|report|know|the\b|avoid|call|sms|link|self$|x+\d|this\b|it\b|date|upi$|neft$|imps$|hdfc bank$|bank$|beneficiary$|dear)|a\/c|^\d{1,2}[-\/:]|^\d{4,}(?!.*@)/i.test(s);
+// Returns {skip:true}, or {type,amt,who,raw,friend,cat,ref,sure}
+function parseSms(body,from=''){
+  const t=String(body).replace(/[\u00a0\t ]+/g,' ').replace(/\r/g,'').trim(),SK={skip:true};
+  if(/-P$/i.test(from))return SK;                                            // promotional sender
+  if(/\botp\b|one[- ]?time (password|pin)|verification code|\bcvv\b/i.test(t))return SK;
+  if(/\b(will|to|shall) be (auto[- ]?)?(debited|deducted|credited|charged)|\bis due\b|\bdue (on|date|by)\b|minimum (amount )?due|has requested|requested (money|rs|inr|₹)|request(ing)? (for |of )?(money|payment|rs|inr|₹)|collect request|has asked|mandate (is |has been |was )?(success|creat|regist|set)|statement (for|is|of)/i.test(t))return SK;
+  if(/pre-?approved|apply now|eligible for|limited period|hurry|\bup ?to rs|instant loan|\bwin\b|congratulations/i.test(t))return SK;
+  if(/\b(declined|failed|unsuccessful|rejected|insufficient|not (been )?(successful|processed|completed))\b/i.test(t)&&!/(refunded|reversed|credited)\s+(to|in|back)|refund.{0,40}credited/i.test(t))return SK;
+  if(/payment of .{0,40}(received|credited).{0,60}(credit )?card|(received|credited).{0,30}towards .{0,20}card/i.test(t))return SK; // card bill
+  if(!/a\/?c\b|\bacct?\b|\bacc?ount|\bcard\b|\bupi\b|@|wallet|\batm\b|imps|neft|rtgs|paytm|balance/i.test(t))return SK;
+  // money in or out: whichever verb comes first
+  const d=t.search(/\b(debited|debit(?! ?card)|spent|sent(?! by)|paid|withdrawn|withdrawal|withdrew|purchased?|deducted|charged|transferred|dr\b)/i),c=t.search(/\b(credited|credit(?! ?(card|limit|score))|received|deposited|refund(ed)?|reversed|cr\b)/i);
+  if(d<0&&c<0)return SK;
+  let type=c<0||(d>=0&&d<c)?'exp':'inc';
+  if(/transferred (in)?to your|reversed|refund/i.test(t)&&c>=0)type='inc';
+  // amount: first money value that isn't a balance or limit
+  let amt=0;
+  for(const m of t.matchAll(/(?:\brs\b|\binr\b|rs(?=[.:\d ])|₹)[.: ]*([\d,]+(?:\.\d{1,2})?)/gi)){
+    if(/(bal(ance)?|limit|lmt|avl|avail|available)[^\d]{0,22}$/i.test(t.slice(0,m.index)))continue;
+    amt=parseFloat(m[1].replace(/,/g,''));if(amt>0)break;
+  }
+  if(!(amt>0)){const m=t.match(/(?:debited|credited|withdrawn|paid|sent|received)\s+(?:by|for|with|of)?\s*([\d,]+(?:\.\d{1,2})?)\b/i);if(m)amt=parseFloat(m[1].replace(/,/g,''))}
+  if(!(amt>0))return SK;
+  const ref=(t.match(/\b(\d{12})\b/)||t.match(/(?:ref(?:erence)?|rrn|utr|txn)[a-z .:#]*?(\w*\d{6,}\w*)/i)||[])[1]||'';
+  const vm=t.match(/\b([a-z0-9][a-z0-9._-]{1,})@([a-z][a-z0-9]{1,})\b(?!\.(?:com|in|co|org|net)\b)/i),vpa=vm?vm[0].toLowerCase():'';
+  // who (ignoring the "not you? call…" footer)
+  const w=t.replace(/(\bnot (you|u|done)\b|\bif not\b|\bsms block|\bcall \d|\breport (at|to)\b)[\s\S]*$/i,'');
+  let who='',kind='';
+  const slash=w.match(/\bUPI\/(P2[AMP])\/[^\/\n]*\/([^\/\n]+)/i);
+  if(slash){kind=slash[1].toUpperCase();who=smsClean(slash[2])}
+  const tries=type==='exp'
+    ?[/(?:trf|transfer(?:red)?|cr\.?|paid|sent)\s+to\s+([^\n]+)/ig,/;\s*([^;\n]+?)\s+credited/ig,/\bon\s+\d{1,2}[-\/ ]?[a-z0-9]{2,3}[-\/ ]?\d{2,4}\s+(?:on|at)\s+([^\n]+)/ig,/\bat\s+([^\n]+)/ig,/\bto\s+([^\n]+)/ig,/\btowards\s+([^\n]+)/ig]
+    :[/\bsent by\s+([^\n]+)/ig,/\bfrom\s+([^\n]+)/ig,/\bby\s+([^\n]+)/ig];
+  for(const r of tries){if(who&&!smsBad(who))break;for(const m of w.matchAll(r)){const x=smsClean(m[1]);if(x&&!smsBad(x)){who=x;break}}}
+  if(!who||smsBad(who)){ // "UPI/SBI/4351…/RAHUL K" style info
+    who='';const m=w.match(/\b(?:UPI|IMPS|NEFT|MMT)[\/-](?!P2)([^\n]*)/i);
+    if(m){const seg=m[1].split(/[\/]|-(?=\S)/).map(smsClean).filter(x=>/^[a-z][a-z .&']{2,}$/i.test(x)&&!smsBad(x)&&!/^(upi|imps|neft|cr|dr|sbi|sbin|hdfc|icic?|icici|utib|axis|kkbk|ybl|payment|ref|debit|credit|pay|[a-z]{4}0\d*)$/i.test(x)&&!/\bbank\b|debit|credit/i.test(x));if(seg.length)who=seg[0]}
+  }
+  if(/\batm\b|cash withdraw/i.test(t)&&type==='exp'&&/withdr|cash/i.test(t))return{type,amt,who:'ATM cash',raw:'atm cash',friend:false,cat:'other',ref,sure:true};
+  if(!who&&vpa)who=vpa;
+  const raw=(vpa&&who===vpa?vpa:who).toLowerCase().replace(/\s+/g,' ');
+  const card=/\bcard\b/i.test(t)&&!vpa&&!/\bupi\b/i.test(t),shop=who?smsShop(who)||(vpa&&smsShop(vpa.split('@')[0])):null;
+  const salary=type==='inc'&&/\bsalary\b|\bstipend\b/i.test(t),refund=type==='inc'&&/refund|revers/i.test(t);
+  const biz=kind==='P2M'||card||salary||refund||!!shop||SMS_BIZ.test(who)||(vpa&&SMS_BIZVPA.test(vpa))||/neft|rtgs|interest|cashback|dividend/i.test(t)&&type==='inc'&&!vpa;
+  const personal=/^[a-z][a-z.' ]*$/i.test(who)&&who.split(/\s+/).length<=5||who===vpa;
+  const friend=!!who&&(kind==='P2A'||kind==='P2P'?!shop&&!SMS_BIZ.test(who):!biz&&personal);
+  let name=who;if(who&&who===vpa){const l=vpa.split('@')[0];name=/^\d+$/.test(l)?l:l.replace(/[-_.]+/g,' ').replace(/\s*\d{3,}$/,'').trim()||l}
+  if(refund&&!name)name='Refund';
+  return{type,amt,who:name?smsTitle(name):'',raw,friend,cat:friend?(type==='exp'?'friend':'friendin'):type==='exp'?shop||'other':salary?'salary':'otherin',ref,sure:!!who||refund||!!ref||/\b(debited|credited|spent|withdrawn|deposited)\b/i.test(t)};
+}
+// ---- end of SMS reading ----
+
+// ---- bank SMS on this phone. SL stays on this device and never syncs. ----
+const LKEY='budget.sms';let SL=null;try{SL=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
+SL={on:false,since:0,last:0,review:[],done:[],refs:[],...SL};
+const saveSL=()=>{try{localStorage.setItem(LKEY,JSON.stringify(SL))}catch(e){}};
+const smsApp=()=>typeof window.AndroidApp?.smsState==='function'?AndroidApp.smsState():'old';
+// When you correct an SMS entry, remember it for that shop or person.
+function learn(old,t){
+  const raw=old.raw;let n=0;
+  if(t.who&&t.who!==old.who){S.rules['n:'+raw]=t.who;for(const x of S.tx)if(x.raw===raw&&x.id!==t.id){x.who=t.who;n++}}
+  if(t.type===old.type&&t.cat!==old.cat){S.rules[t.type+':'+raw]=t.cat;if(isFr(old)!==isFr(t))for(const x of S.tx)if(x.raw===raw&&x.type===t.type&&x.id!==t.id&&isFr(x)===isFr(old)){x.cat=t.cat;n++}}
+}
+function scanSms(){
+  if(!SL.on||smsApp()!=='on')return 0;
+  let list=[];try{list=JSON.parse(AndroidApp.smsList(Math.max(SL.since,SL.last-600000)))}catch(e){return 0}
+  let n=0;
+  for(const m of list){
+    const id='m'+smsHash(m.a+'|'+m.t+'|'+m.b);SL.last=Math.max(SL.last,m.t);
+    if(S.m['t_'+id]||SL.done.includes(id)||SL.review.some(x=>x.id===id))continue;
+    const r=parseSms(m.b,m.a);if(r.skip)continue;
+    // the bank and the payment app can both text about one payment
+    const twin=SL.refs.some(x=>x.t===r.type&&x.a===r.amt&&(r.ref&&x.r?x.r===r.ref:Math.abs(x.d-m.t)<300000&&x.f!==m.a));
+    SL.refs.push({r:r.ref,t:r.type,a:r.amt,d:m.t,f:m.a});if(SL.refs.length>150)SL.refs.shift();
+    if(twin){SL.done.push(id);continue}
+    if(!r.sure){SL.review.push({id,b:m.b,d:m.t,type:r.type,amt:r.amt});continue}
+    const date=ymd(new Date(m.t)),same=S.tx.find(x=>!x.src&&!x.sm&&x.type===r.type&&x.amt===r.amt&&x.date===date);
+    if(same){same.sm=1;if(!same.who&&r.who)same.who=r.who;SL.done.push(id);continue} // you had already typed this one in
+    const rc=S.rules[r.type+':'+r.raw],t={id,type:r.type,cat:r.raw&&rc&&ALL[rc]?rc:r.cat,amt:r.amt,note:'',date,at:m.t,src:'sms'};
+    const who=(r.raw&&S.rules['n:'+r.raw])||r.who;if(who)t.who=who;if(r.raw)t.raw=r.raw;
+    S.tx.push(t);S.m['t_'+id]={u:m.t};shadow['t_'+id]=JSON.stringify(t);n++; // stamped with the SMS time, so later edits on any device win
+  }
+  if(SL.done.length>400)SL.done=SL.done.slice(-400);
+  SL.checked=Date.now();saveSL();save();persist();
+  if(n){syncSoon();toast(n===1?'1 payment added from SMS':n+' payments added from SMS',null)}
+  render();drawReview();showSms();return n;
+}
+function drawReview(){
+  $('review').innerHTML=SL.review.slice(0,5).map(x=>`<div class="rev"><b>Is this a payment?</b><p>${esc(x.b)}</p><div class="act"><button class="ghost" data-rv="${esc(x.id)}">Add it</button><button class="ghost" data-rx="${esc(x.id)}">Ignore</button></div></div>`).join('');
+}
+$('review').onclick=e=>{
+  const a=e.target.dataset.rv,x=e.target.dataset.rx,m=SL.review.find(r=>r.id===(a||x));if(!m)return;
+  if(x){SL.review=SL.review.filter(r=>r!==m);SL.done.push(m.id);saveSL();drawReview();return}
+  openAdd({type:m.type,cat:m.type==='inc'?'otherin':'other',id:m.id,amt:m.amt,date:ymd(new Date(m.d))},m.id);
+};
+function showSms(){
+  const st=smsApp(),on=SL.on&&st==='on';$('smOff').hidden=on||st==='old'||st==='none';$('smOn').hidden=!on;
+  $('smMsg').textContent=on?`On. Payments are added when you open the app. Last checked ${ago(SL.checked)}.`:st==='old'?'This needs the v1.5 phone app. Payments it adds will sync here.':st==='none'?'This device doesn’t receive SMS. Payments your phone adds will sync here.':'Adds payments from your bank messages by itself. Messages are read only on this phone. The app skips OTPs, and saves just the amount, date and name or UPI ID.';
+}
+let smWant=false;
+$('smGo').onclick=()=>{smWant=true;if(smsApp()==='on')window.appSms('on');else AndroidApp.smsAsk()};
+window.appSms=st=>{ // called by the Android app: on, off, blocked, or new
+  if(st==='new'){scanSms();return}
+  if(st==='on'&&smWant){smWant=false;const d=new Date();SL.on=true;SL.last=0;SL.since=$('smMonth').checked?new Date(d.getFullYear(),d.getMonth(),1).getTime():Date.now();saveSL();const n=scanSms();showSms();if(!n)toast('Bank SMS is on',null);return}
+  smWant=false;showSms();
+  if(st==='off')$('smMsg').textContent='Permission wasn’t given. Tap Turn on to try again.';
+  if(st==='blocked'){$('smMsg').textContent='Android is blocking SMS access. On the page that opened, tap ⋮ and “Allow restricted settings” if you see it, then Permissions → SMS → Allow. Come back and tap Turn on.'}
+};
+$('smNow').onclick=()=>{if(!scanSms())toast('Nothing new',null)};
+$('smStop').onclick=()=>{SL.on=false;saveSL();showSms()};
+
 // settings
 $('sCur').innerHTML=CURS.map(c=>`<option ${c===S.cur?'selected':''}>${c}</option>`).join('');
 $('sCur').onchange=e=>{S.cur=e.target.value;save();render()};
-$('openSet').onclick=()=>{showSync();$('sMsg').textContent='';open('setScrim')};
-$('copyBk').onclick=async()=>{const s=JSON.stringify({v:2,cur:S.cur,tx:S.tx,budgets:S.budgets,cats:S.cats});try{await navigator.clipboard.writeText(s);$('sMsg').textContent='Backup copied. Paste it somewhere safe, like a note.'}catch(e){$('bkIn').value=s;$('bkIn').select();$('sMsg').textContent='Copy was blocked, so the backup is in the box above. Copy it from there.'}};
-$('restore').onclick=()=>{try{const d=JSON.parse($('bkIn').value);if(!Array.isArray(d.tx))throw 0;S={v:2,cur:d.cur||'INR',tx:d.tx.map(({u,...t})=>t),budgets:d.budgets||{},cats:d.cats||[],m:S.m};build();save();$('bkIn').value='';$('sCur').value=S.cur;render();$('sMsg').textContent='Restored.'}catch(e){$('sMsg').textContent='That doesn’t look like a backup from this app.'}};
+$('openSet').onclick=()=>{showSync();showSms();$('sMsg').textContent='';open('setScrim')};
+$('copyBk').onclick=async()=>{const s=JSON.stringify({v:2,cur:S.cur,tx:S.tx,budgets:S.budgets,cats:S.cats,rules:S.rules});try{await navigator.clipboard.writeText(s);$('sMsg').textContent='Backup copied. Paste it somewhere safe, like a note.'}catch(e){$('bkIn').value=s;$('bkIn').select();$('sMsg').textContent='Copy was blocked, so the backup is in the box above. Copy it from there.'}};
+$('restore').onclick=()=>{try{const d=JSON.parse($('bkIn').value);if(!Array.isArray(d.tx))throw 0;S={v:2,cur:d.cur||'INR',tx:d.tx.map(({u,...t})=>t),budgets:d.budgets||{},cats:d.cats||[],rules:d.rules||{},m:S.m};build();save();$('bkIn').value='';$('sCur').value=S.cur;render();$('sMsg').textContent='Restored.'}catch(e){$('sMsg').textContent='That doesn’t look like a backup from this app.'}};
 let wipeArm=false;
-$('wipe').onclick=()=>{if(!wipeArm){wipeArm=true;$('wipe').textContent=C?'Tap again to delete on all devices':'Tap again to delete everything';setTimeout(()=>{wipeArm=false;$('wipe').textContent='Delete all data'},4000);return}S={v:2,cur:S.cur,tx:[],budgets:{},cats:[],m:S.m};build();save();close();render();wipeArm=false;$('wipe').textContent='Delete all data'};
+$('wipe').onclick=()=>{if(!wipeArm){wipeArm=true;$('wipe').textContent=C?'Tap again to delete on all devices':'Tap again to delete everything';setTimeout(()=>{wipeArm=false;$('wipe').textContent='Delete all data'},4000);return}S={v:2,cur:S.cur,tx:[],budgets:{},cats:[],rules:{},m:S.m};build();save();close();render();wipeArm=false;$('wipe').textContent='Delete all data'};
 
 $('ver').textContent='v'+APPV;
 const A=window.AndroidApp;
@@ -542,9 +712,9 @@ $('syGo').onclick=async()=>{
 $('syNow').onclick=()=>sync();
 $('syLine').onclick=()=>{if(sErr&&sErr!=='offline')open('setScrim');else sync()};
 $('syStop').onclick=()=>{C=null;sErr='';repoOk=false;saveC();showSync();toast('Sync turned off. Your data stays here.',null)};
-showSync();sync();
+drawReview();showSync();showSms();scanSms();sync();
 addEventListener('online',()=>sync());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){scanSms();sync()}});
 setInterval(()=>{if(!document.hidden)sync()},30000);
 }
 </script>
