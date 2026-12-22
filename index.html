@@ -47,6 +47,8 @@ button{cursor:pointer}
 .track i{display:block;height:100%;background:currentColor;border-radius:6px;transition:width .4s}
 .tnote{font-size:14px;margin-top:6px;opacity:.8}
 .ver{font-size:12px;opacity:.55}
+.syl{border:0;background:none;font-size:13px;opacity:.75;padding:12px 12px 12px 0;min-height:44px;margin-bottom:-20px;text-align:left}
+[hidden]{display:none!important}
 </style>
 <header class="top">
   <div class="wrap">
@@ -68,6 +70,7 @@ button{cursor:pointer}
       </div>
       <div class="track"><i id="ovBar"></i></div>
       <div class="tnote" id="ovNote"></div>
+      <button class="syl" id="syLine" hidden></button>
     </div>
   </div>
 </header>
@@ -227,12 +230,21 @@ button{cursor:pointer}
     <label class="lbl" for="sCur">Currency</label>
     <select class="fld" id="sCur"></select>
     <span class="lbl">Sync</span>
-    <p id="syncMsg" style="font-size:14px;color:var(--mute);margin:0 0 6px"></p>
+    <div id="syOff">
+      <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Keep your phone and tablet the same. Paste your GitHub key for the private repo “budget-data”. The key stays on this device.</p>
+      <input class="fld" id="syKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub key">
+      <div class="act" style="margin-top:10px"><button class="ghost" id="syGo" style="flex:1">Connect</button></div>
+      <p class="err" id="syErr"></p>
+    </div>
+    <div id="syOn" hidden>
+      <p id="syncMsg" style="font-size:14px;margin:0 0 10px" role="status"></p>
+      <div class="act" style="margin-top:0"><button class="ghost" id="syNow" style="flex:1">Sync now</button><button class="ghost" id="syStop">Disconnect</button></div>
+    </div>
     <span class="lbl">App</span>
     <div class="act" style="margin-top:0"><button class="ghost" id="chk" style="flex:1">Check for updates</button></div>
     <p class="err" id="chkMsg" style="color:var(--mute)"></p>
     <span class="lbl">Backup</span>
-    <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Your data is saved on this device. Copy a backup to keep it safe or move it to another device.</p>
+    <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Your data is saved on this device. Copy a backup now and then to keep it safe.</p>
     <div class="act" style="margin-top:0"><button class="ghost" id="copyBk" style="flex:1">Copy backup</button></div>
     <label class="lbl" for="bkIn">Restore from backup</label>
     <textarea class="fld" id="bkIn" rows="3" placeholder="Paste a backup here"></textarea>
@@ -280,69 +292,110 @@ const dot=c=>`<span class="dot" style="background:${esc(c.col)}">${ICON[c.id]?ic
 
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-const APPV='1.3';
+const APPV='1.4';
 if(!S||!Array.isArray(S.tx))S={v:2,cur:'INR',tx:[],budgets:{}};
 S.tx=S.tx.filter(t=>!t.sample);S.v=2;
 S.cats=S.cats||[];build();
 let noStore=false;
-// ---- local copy + sync with the viewer's Claude account ----
-S.dead=S.dead||{};
-const shadow={},dirty=new Set();
-const tj=t=>{const{u,...r}=t;return JSON.stringify(r)};
-const sj=()=>JSON.stringify({cur:S.cur,budgets:S.budgets,cats:S.cats});
-for(const t of S.tx){if(!t.u)t.u=1;shadow['t_'+t.id]=tj(t)}
-shadow.settings=sj();S.su=S.su||1;
+// ---- change tracking: every entry, limit, category and the currency carries its own time stamp ----
+// S.m[key]={u:time,d:1 if deleted}. Keys: t_<entry>, b_<limit>, c_<category>, cur.
+if(!S.m){
+  S.m={};
+  for(const id in S.dead||{})S.m['t_'+id]={u:S.dead[id],d:1};
+  for(const t of S.tx)if(t.u)S.m['t_'+t.id]={u:t.u};
+  if(S.su>1){S.m.cur={u:S.su};for(const c in S.budgets)S.m['b_'+c]={u:S.su};for(const c of S.cats)S.m['c_'+c.id]={u:S.su}}
+}
+delete S.dead;delete S.su;for(const t of S.tx)delete t.u;
+function items(){const o={cur:S.cur};for(const t of S.tx)o['t_'+t.id]=t;for(const c in S.budgets)o['b_'+c]=S.budgets[c];for(const c of S.cats)o['c_'+c.id]=c;return o}
+let shadow={};
+const snapShadow=()=>{shadow={};const o=items();for(const k in o)shadow[k]=JSON.stringify(o[k])};
+snapShadow();for(const k in shadow)if(!S.m[k]||S.m[k].d)S.m[k]={u:1};
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));noStore=localStorage.getItem(KEY)===null}catch(e){noStore=true}};
 function stamp(){
-  S.dead=S.dead||{};S.cats=S.cats||[];
-  const now=Date.now(),seen=new Set();
-  for(const t of S.tx){const k='t_'+t.id;seen.add(k);const j=tj(t);if(shadow[k]!==j){shadow[k]=j;t.u=now;delete S.dead[t.id];dirty.add(k)}}
-  for(const k of Object.keys(shadow))if(k.startsWith('t_')&&!seen.has(k)){delete shadow[k];S.dead[k.slice(2)]=now;dirty.add(k)}
-  const j=sj();if(shadow.settings!==j){shadow.settings=j;S.su=now;dirty.add('settings')}
+  let ch=false;const o=items(),now=k=>Math.max(Date.now(),(S.m[k]?.u||0)+1);
+  for(const k in o)if(shadow[k]!==JSON.stringify(o[k])){S.m[k]={u:now(k)};ch=true}
+  for(const k in shadow)if(!(k in o)){S.m[k]={u:now(k),d:1};ch=true}
+  if(ch)snapShadow();return ch;
 }
-const save=()=>{stamp();persist();flush()};
-let DB=null,UID=null,remote={},syncState='local',flushing=false;
-function docFor(k){
-  if(k==='settings')return{k,u:S.su,cur:S.cur,budgets:S.budgets,cats:S.cats};
-  const id=k.slice(2),t=S.tx.find(x=>String(x.id)===id);
-  return t?{k,...t}:{k,id,del:true,u:S.dead[id]||Date.now()};
-}
-async function flush(){
-  if(!DB||flushing)return;flushing=true;
-  try{for(const k of [...dirty]){dirty.delete(k);const d=JSON.parse(JSON.stringify(docFor(k)));try{await DB.doc(`data/users/${UID}/${k}`).set(d);remote[k]=d.u}catch(e){dirty.add(k);syncState='error';break}}}
-  finally{flushing=false}
-  if(syncState!=='error')syncState='on';showSync();
-}
-function applyRemote(snap){
-  let changed=false;
-  for(const doc of snap.docs){
-    const d=doc.data(),k=d.k||doc.id;if(!k)continue;remote[k]=d.u||0;
-    if(k==='settings'){if((d.u||0)>(S.su||0)){S.cur=d.cur||S.cur;S.budgets={...(d.budgets||{})};S.cats=[...(d.cats||[])];S.su=d.u;shadow.settings=sj();build();changed=true}continue}
-    const id=k.slice(2),i=S.tx.findIndex(x=>String(x.id)===id),lu=i>=0?S.tx[i].u||0:S.dead[id]||0;
-    if((d.u||0)<=lu)continue;
-    if(d.del){if(i>=0)S.tx.splice(i,1);S.dead[id]=d.u;delete shadow[k]}
-    else{const{k:_k,...t}=d;if(i>=0)S.tx[i]=t;else S.tx.push(t);delete S.dead[id];shadow[k]=tj(t)}
-    changed=true;
-  }
-  if(!snap.metadata?.fromCache){
-    for(const t of S.tx){const k='t_'+t.id;if((t.u||0)>(remote[k]??-1))dirty.add(k)}
-    for(const id in S.dead){const k='t_'+id;if(k in remote&&S.dead[id]>remote[k])dirty.add(k)}
-    if((S.su||0)>(remote.settings??-1))dirty.add('settings');
-    flush();
-  }
-  if(changed){persist();$('sCur').value=S.cur;render()}
-}
-async function startSync(){
+const save=()=>{const ch=stamp();persist();if(ch)syncSoon()};
+
+// ---- sync through the user's own private GitHub repo ----
+const SKEY='budget.sync',REPO='budget-data',FILE='budget.json';
+let C=null;try{C=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
+const saveC=()=>{try{C?localStorage.setItem(SKEY,JSON.stringify(C)):localStorage.removeItem(SKEY)}catch(e){}};
+let busy=false,again=false,soon=0,sErr='',repoOk=false;
+class SyncErr extends Error{}
+async function gh(path,opt={}){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),20000);
   try{
-    const c=window.claude;if(!c?.use)return;
-    const [db,user]=await Promise.all([c.use('db'),c.use('user')]);
-    if(!db||!user)return;
-    UID=await user.id();if(!UID)return;
-    DB=db;syncState='on';showSync();
-    db.collection(`data/users/${UID}`).onSnapshot(applyRemote,()=>{syncState='error';showSync()});
-  }catch(e){syncState='error';showSync()}
+    const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',cache:'no-store',signal:ac.signal,headers:{Authorization:'Bearer '+C.key,Accept:'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})},body:opt.body?JSON.stringify(opt.body):undefined});
+    let j=null;try{j=await r.json()}catch(e){}
+    if(r.status===401)throw new SyncErr('GitHub didn’t accept the key. It may be wrong or expired. Disconnect and paste a new one.');
+    return{s:r.status,j};
+  }finally{clearTimeout(t)}
 }
-function showSync(){const el=document.getElementById('syncMsg');if(el)el.textContent=syncState==='on'?'Synced with your Claude account. Sign in with the same account on any device to see the same data.':syncState==='error'?'Can’t reach your Claude account right now. Changes are kept on this device and will sync later.':'Saved on this device. To copy it to your other device, use Copy backup here and Restore there.'}
+const enc=str=>{const b=new TextEncoder().encode(str);let o='';for(let i=0;i<b.length;i+=8192)o+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(o)};
+const dec=b64=>new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+// Newer change wins; on an exact tie both devices pick the same side.
+const beats=(a,b)=>a.u!==b.u?a.u>b.u:JSON.stringify(a.d?0:a.v)>JSON.stringify(b.d?0:b.v);
+function local(){const o=items(),r={};for(const k in S.m)r[k]=S.m[k].d||!(k in o)?{u:S.m[k].u,d:1}:{u:S.m[k].u,v:o[k]};return r}
+function put(k,e){
+  const id=k.slice(2),v=e.v;S.m[k]=e.d?{u:e.u,d:1}:{u:e.u};
+  if(k==='cur'){if(!e.d)S.cur=v}
+  else if(k.startsWith('b_')){if(e.d)delete S.budgets[id];else S.budgets[id]=v}
+  else{const f=k.startsWith('t_')?'tx':'cats',i=S[f].findIndex(x=>String(x.id)===id);if(e.d){if(i>=0)S[f].splice(i,1)}else if(i>=0)S[f][i]=v;else S[f].push(v)}
+}
+// Merge the other devices' changes in; returns true if we have something they lack.
+function merge(rem){
+  const loc=local();let got=false,give=false;
+  for(const k in rem){const r=rem[k],l=loc[k];if(!/^(t_|b_|c_|cur$)/.test(k)||!r||!(r.u>0))continue;if(!l||beats(r,l)){put(k,r);got=true}else if(beats(l,r))give=true}
+  for(const k in loc)if(!(k in rem))give=true;
+  if(got){build();snapShadow();for(const c in S.budgets)if(!ALL[c])delete S.budgets[c];if(stamp())give=true;persist();$('sCur').value=S.cur;render()}
+  return give;
+}
+async function sync(){
+  if(!C)return;if(busy){again=true;return}
+  busy=true;again=false;showSync();const mine=C;
+  try{
+    if(!C.owner||!repoOk){
+      const u=await gh('/user');if(u.s!==200)throw new SyncErr('GitHub isn’t answering right now ('+u.s+'). It will try again.');
+      if(C!==mine)return;C.owner=u.j.login;
+      const r=await gh(`/repos/${C.owner}/${REPO}`);
+      if(r.s===404||r.s===403)throw new SyncErr(`Can’t open “${REPO}” on ${C.owner}’s GitHub. Check that the repo exists and that the key was given access to it.`);
+      if(r.s!==200)throw new SyncErr('GitHub isn’t answering right now ('+r.s+'). It will try again.');
+      if(!r.j.private)throw new SyncErr(`“${REPO}” is public, so nothing was sent. Make it private on GitHub, then sync again.`);
+      if(C!==mine)return;repoOk=true;saveC();
+    }
+    const path=`/repos/${C.owner}/${REPO}/contents/${FILE}`;let done=false;
+    for(let n=0;n<4&&!done;n++){
+      const f=await gh(path+'?t='+Date.now());let sha,rem={};
+      if(C!==mine)return;
+      if(f.s===200){
+        sha=f.j.sha;let b=f.j.content;
+        if(!b&&f.j.size>0){const g=await gh(`/repos/${C.owner}/${REPO}/git/blobs/${sha}`);if(g.s!==200)throw new SyncErr('Couldn’t read the synced data. It will try again.');b=g.j.content}
+        try{rem=JSON.parse(dec(b||'')).items}catch(e){rem=null}
+        if(!rem||typeof rem!=='object')throw new SyncErr(`${FILE} in your repo is damaged, so it was left alone. Your data here is safe.`);
+        if(C!==mine)return;
+      }else if(f.s!==404){repoOk=false;throw new SyncErr('GitHub isn’t answering right now ('+f.s+'). It will try again.')}
+      if(!merge(rem)){done=true;break}
+      const p=await gh(path,{method:'PUT',body:{message:'Sync',content:enc(JSON.stringify({v:1,items:local()})),...(sha?{sha}:{})}});
+      if(p.s===200||p.s===201)done=true;
+      else if(p.s===409||p.s===422)await new Promise(r=>setTimeout(r,400+Math.random()*900)); // other device saved first: merge again
+      else{repoOk=false;throw new SyncErr(p.s===403||p.s===404?'The key can read but not save. Make a new key with Contents set to “Read and write”.':'GitHub didn’t save ('+p.s+'). It will try again.')}
+    }
+    if(!done)throw new SyncErr('Another device is saving right now. It will try again.');
+    if(C===mine){sErr='';C.last=Date.now();saveC()}
+  }catch(e){if(C===mine)sErr=e instanceof SyncErr?e.message:'offline'}
+  finally{busy=false;showSync();if(again)syncSoon()}
+}
+function syncSoon(){if(!C)return;clearTimeout(soon);soon=setTimeout(sync,1500);showSync()}
+const ago=t=>{if(!t)return'never';const m=Math.floor((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'})};
+function showSync(){
+  $('syOff').hidden=!!C;$('syOn').hidden=!C;$('syLine').hidden=!C;if(!C)return;
+  const off=sErr==='offline',m=busy?'Syncing…':off?`Offline. Changes will sync when you’re back online. Last synced ${ago(C.last)}.`:sErr||`Synced ${ago(C.last)}`;
+  $('syncMsg').textContent=m+(C.owner&&!sErr&&!busy?` · ${C.owner}/${REPO}`:'');$('syncMsg').style.color=sErr&&!off?'var(--bad)':'var(--mute)';
+  $('syLine').textContent=busy?'Syncing…':off?`Offline · synced ${ago(C.last)}`:sErr?'Sync problem · tap for details':`Synced ${ago(C.last)} · tap to sync`;
+}
 
 save();
 
@@ -421,7 +474,7 @@ $('budForm').onsubmit=e=>{
   if(bud.custom&&!name){$('bErr').textContent='Give it a name.';return}
   if(raw&&!(v>0)){$('bErr').textContent='Enter a limit above zero, or leave it blank.';return}
   let id=bud.id;
-  if(bud.custom){if(id){const x=S.cats.find(x=>x.id===id);x.name=name;x.col=bud.col}else{id='c'+Date.now().toString(36);S.cats.push({id,name,col:bud.col,t:'exp'})}}
+  if(bud.custom){if(id&&S.cats.some(x=>x.id===id)){const x=S.cats.find(x=>x.id===id);x.name=name;x.col=bud.col}else{id='c'+Date.now().toString(36);S.cats.push({id,name,col:bud.col,t:'exp'})}}
   if(v>0)S.budgets[id]=v;else delete S.budgets[id];
   build();save();close();render();toast('Budget saved',null);
 };
@@ -454,7 +507,7 @@ $('addForm').onsubmit=e=>{
   const a=parseFloat($('fAmt').value.replace(/[^\d.,]/g,'').replace(',','.'));
   if(!(a>0)){$('fErr').textContent='Enter an amount above zero.';return}
   const date=$('fDate').value||today(),t={id:form.id||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:form.type,cat:form.cat,amt:Math.round(a*1000)/1000,note:$('fNote').value.trim(),date};
-  if(form.id)S.tx=S.tx.map(x=>x.id===form.id?t:x);else S.tx.push(t);
+  if(S.tx.some(x=>x.id===form.id))S.tx=S.tx.map(x=>x.id===form.id?t:x);else S.tx.push(t);
   save();close();const[y,m]=date.split('-').map(Number);cur=new Date(y,m-1,1);render();toast(form.id?'Saved':'Added',null);
 };
 $('fDel').onclick=()=>{close();delTx(String(form.id))};
@@ -466,21 +519,33 @@ $('undo').onclick=()=>{if(undoTx){S.tx.push(undoTx);undoTx=null;save();render()}
 // settings
 $('sCur').innerHTML=CURS.map(c=>`<option ${c===S.cur?'selected':''}>${c}</option>`).join('');
 $('sCur').onchange=e=>{S.cur=e.target.value;save();render()};
-$('openSet').onclick=()=>{$('sMsg').textContent='';open('setScrim')};
-$('copyBk').onclick=async()=>{const s=JSON.stringify(S);try{await navigator.clipboard.writeText(s);$('sMsg').textContent='Backup copied. Paste it somewhere safe, like a note.'}catch(e){$('bkIn').value=s;$('bkIn').select();$('sMsg').textContent='Copy was blocked, so the backup is in the box above. Copy it from there.'}};
-$('restore').onclick=()=>{try{const d=JSON.parse($('bkIn').value);if(!Array.isArray(d.tx))throw 0;S={v:2,cur:d.cur||'INR',tx:d.tx,budgets:d.budgets||{},cats:d.cats||[]};build();save();$('bkIn').value='';$('sCur').value=S.cur;render();$('sMsg').textContent='Restored.'}catch(e){$('sMsg').textContent='That doesn’t look like a backup from this app.'}};
+$('openSet').onclick=()=>{showSync();$('sMsg').textContent='';open('setScrim')};
+$('copyBk').onclick=async()=>{const s=JSON.stringify({v:2,cur:S.cur,tx:S.tx,budgets:S.budgets,cats:S.cats});try{await navigator.clipboard.writeText(s);$('sMsg').textContent='Backup copied. Paste it somewhere safe, like a note.'}catch(e){$('bkIn').value=s;$('bkIn').select();$('sMsg').textContent='Copy was blocked, so the backup is in the box above. Copy it from there.'}};
+$('restore').onclick=()=>{try{const d=JSON.parse($('bkIn').value);if(!Array.isArray(d.tx))throw 0;S={v:2,cur:d.cur||'INR',tx:d.tx.map(({u,...t})=>t),budgets:d.budgets||{},cats:d.cats||[],m:S.m};build();save();$('bkIn').value='';$('sCur').value=S.cur;render();$('sMsg').textContent='Restored.'}catch(e){$('sMsg').textContent='That doesn’t look like a backup from this app.'}};
 let wipeArm=false;
-$('wipe').onclick=()=>{if(!wipeArm){wipeArm=true;$('wipe').textContent='Tap again to delete everything';setTimeout(()=>{wipeArm=false;$('wipe').textContent='Delete all data'},4000);return}S={v:2,cur:S.cur,tx:[],budgets:{},cats:[]};build();save();close();render();wipeArm=false;$('wipe').textContent='Delete all data'};
+$('wipe').onclick=()=>{if(!wipeArm){wipeArm=true;$('wipe').textContent=C?'Tap again to delete on all devices':'Tap again to delete everything';setTimeout(()=>{wipeArm=false;$('wipe').textContent='Delete all data'},4000);return}S={v:2,cur:S.cur,tx:[],budgets:{},cats:[],m:S.m};build();save();close();render();wipeArm=false;$('wipe').textContent='Delete all data'};
 
 $('ver').textContent='v'+APPV;
 const A=window.AndroidApp;
-window.appUpdateReady=v=>{const b=$('upd');b.textContent=`Version ${v} is ready — tap to restart`;b.hidden=false};
+window.appUpdateReady=v=>{if(v===APPV){A?.restart();return}const b=$('upd');b.textContent=`Version ${v} is ready — tap to restart`;b.hidden=false};
 window.appUpdateStatus=m=>{$('chkMsg').textContent=m};
 $('chk').onclick=()=>{if(A){$('chkMsg').textContent='Checking…';A.checkUpdate()}else $('chkMsg').textContent='Updates are checked automatically in the Android app.'};
 $('upd').onclick=()=>{A?A.restart():location.reload()};
 window.appBack=()=>{const o=document.querySelector('.scrim.on');if(o){close();return true}if(view!=='home'){go('home');return true}return false};
-render();showSync();startSync();
-addEventListener('online',()=>flush());
+render();
+$('syGo').onclick=async()=>{
+  const k=$('syKey').value.trim();
+  if(!/^(github_pat_|ghp_)\w{20,}$/.test(k)){$('syErr').textContent='That doesn’t look like a GitHub key. It starts with github_pat_';return}
+  C={key:k};sErr='';repoOk=false;$('syKey').value='';$('syErr').textContent='';saveC();
+  await sync();
+};
+$('syNow').onclick=()=>sync();
+$('syLine').onclick=()=>{if(sErr&&sErr!=='offline')open('setScrim');else sync()};
+$('syStop').onclick=()=>{C=null;sErr='';repoOk=false;saveC();showSync();toast('Sync turned off. Your data stays here.',null)};
+showSync();sync();
+addEventListener('online',()=>sync());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+setInterval(()=>{if(!document.hidden)sync()},30000);
 }
 </script>
 </body>
