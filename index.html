@@ -226,6 +226,11 @@ button{cursor:pointer}
     <h3>Settings<button type="button" class="ibtn" data-close aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h3>
     <label class="lbl" for="sCur">Currency</label>
     <select class="fld" id="sCur"></select>
+    <span class="lbl">Sync</span>
+    <p id="syncMsg" style="font-size:14px;color:var(--mute);margin:0 0 6px"></p>
+    <span class="lbl">App</span>
+    <div class="act" style="margin-top:0"><button class="ghost" id="chk" style="flex:1">Check for updates</button></div>
+    <p class="err" id="chkMsg" style="color:var(--mute)"></p>
     <span class="lbl">Backup</span>
     <p style="font-size:14px;color:var(--mute);margin:0 0 10px">Your data is saved on this device. Copy a backup to keep it safe or move it to another device.</p>
     <div class="act" style="margin-top:0"><button class="ghost" id="copyBk" style="flex:1">Copy backup</button></div>
@@ -233,10 +238,7 @@ button{cursor:pointer}
     <textarea class="fld" id="bkIn" rows="3" placeholder="Paste a backup here"></textarea>
     <div class="act" style="margin-top:10px"><button class="ghost" id="restore" style="flex:1">Restore</button></div>
     <p class="err" id="sMsg"></p>
-    <span class="lbl">App</span>
-    <div class="act" style="margin-top:0"><button class="ghost" id="chk" style="flex:1">Check for updates</button></div>
-    <p class="err" id="chkMsg" style="color:var(--mute)"></p>
-    <div class="act"><button class="ghost danger" id="wipe" style="flex:1">Delete all data</button></div>
+        <div class="act"><button class="ghost danger" id="wipe" style="flex:1">Delete all data</button></div>
   </div>
 </div>
 
@@ -278,12 +280,70 @@ const dot=c=>`<span class="dot" style="background:${esc(c.col)}">${ICON[c.id]?ic
 
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-const APPV='1.0';
+const APPV='1.3';
 if(!S||!Array.isArray(S.tx))S={v:2,cur:'INR',tx:[],budgets:{}};
 S.tx=S.tx.filter(t=>!t.sample);S.v=2;
 S.cats=S.cats||[];build();
 let noStore=false;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));noStore=localStorage.getItem(KEY)===null}catch(e){noStore=true}};
+// ---- local copy + sync with the viewer's Claude account ----
+S.dead=S.dead||{};
+const shadow={},dirty=new Set();
+const tj=t=>{const{u,...r}=t;return JSON.stringify(r)};
+const sj=()=>JSON.stringify({cur:S.cur,budgets:S.budgets,cats:S.cats});
+for(const t of S.tx){if(!t.u)t.u=1;shadow['t_'+t.id]=tj(t)}
+shadow.settings=sj();S.su=S.su||1;
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));noStore=localStorage.getItem(KEY)===null}catch(e){noStore=true}};
+function stamp(){
+  S.dead=S.dead||{};S.cats=S.cats||[];
+  const now=Date.now(),seen=new Set();
+  for(const t of S.tx){const k='t_'+t.id;seen.add(k);const j=tj(t);if(shadow[k]!==j){shadow[k]=j;t.u=now;delete S.dead[t.id];dirty.add(k)}}
+  for(const k of Object.keys(shadow))if(k.startsWith('t_')&&!seen.has(k)){delete shadow[k];S.dead[k.slice(2)]=now;dirty.add(k)}
+  const j=sj();if(shadow.settings!==j){shadow.settings=j;S.su=now;dirty.add('settings')}
+}
+const save=()=>{stamp();persist();flush()};
+let DB=null,UID=null,remote={},syncState='local',flushing=false;
+function docFor(k){
+  if(k==='settings')return{k,u:S.su,cur:S.cur,budgets:S.budgets,cats:S.cats};
+  const id=k.slice(2),t=S.tx.find(x=>String(x.id)===id);
+  return t?{k,...t}:{k,id,del:true,u:S.dead[id]||Date.now()};
+}
+async function flush(){
+  if(!DB||flushing)return;flushing=true;
+  try{for(const k of [...dirty]){dirty.delete(k);const d=JSON.parse(JSON.stringify(docFor(k)));try{await DB.doc(`data/users/${UID}/${k}`).set(d);remote[k]=d.u}catch(e){dirty.add(k);syncState='error';break}}}
+  finally{flushing=false}
+  if(syncState!=='error')syncState='on';showSync();
+}
+function applyRemote(snap){
+  let changed=false;
+  for(const doc of snap.docs){
+    const d=doc.data(),k=d.k||doc.id;if(!k)continue;remote[k]=d.u||0;
+    if(k==='settings'){if((d.u||0)>(S.su||0)){S.cur=d.cur||S.cur;S.budgets={...(d.budgets||{})};S.cats=[...(d.cats||[])];S.su=d.u;shadow.settings=sj();build();changed=true}continue}
+    const id=k.slice(2),i=S.tx.findIndex(x=>String(x.id)===id),lu=i>=0?S.tx[i].u||0:S.dead[id]||0;
+    if((d.u||0)<=lu)continue;
+    if(d.del){if(i>=0)S.tx.splice(i,1);S.dead[id]=d.u;delete shadow[k]}
+    else{const{k:_k,...t}=d;if(i>=0)S.tx[i]=t;else S.tx.push(t);delete S.dead[id];shadow[k]=tj(t)}
+    changed=true;
+  }
+  if(!snap.metadata?.fromCache){
+    for(const t of S.tx){const k='t_'+t.id;if((t.u||0)>(remote[k]??-1))dirty.add(k)}
+    for(const id in S.dead){const k='t_'+id;if(k in remote&&S.dead[id]>remote[k])dirty.add(k)}
+    if((S.su||0)>(remote.settings??-1))dirty.add('settings');
+    flush();
+  }
+  if(changed){persist();$('sCur').value=S.cur;render()}
+}
+async function startSync(){
+  try{
+    const c=window.claude;if(!c?.use)return;
+    const [db,user]=await Promise.all([c.use('db'),c.use('user')]);
+    if(!db||!user)return;
+    UID=await user.id();if(!UID)return;
+    DB=db;syncState='on';showSync();
+    db.collection(`data/users/${UID}`).onSnapshot(applyRemote,()=>{syncState='error';showSync()});
+  }catch(e){syncState='error';showSync()}
+}
+function showSync(){const el=document.getElementById('syncMsg');if(el)el.textContent=syncState==='on'?'Synced with your Claude account. Sign in with the same account on any device to see the same data.':syncState==='error'?'Can’t reach your Claude account right now. Changes are kept on this device and will sync later.':'Saved on this device. To copy it to your other device, use Copy backup here and Restore there.'}
+
 save();
 
 let cur=new Date(),view='home',filter='all',q='',form={type:'exp',cat:'food',id:null},undoTx=null,tt;
@@ -415,12 +475,12 @@ $('wipe').onclick=()=>{if(!wipeArm){wipeArm=true;$('wipe').textContent='Tap agai
 $('ver').textContent='v'+APPV;
 const A=window.AndroidApp;
 window.appUpdateReady=v=>{const b=$('upd');b.textContent=`Version ${v} is ready — tap to restart`;b.hidden=false};
-$('upd').onclick=()=>{A?A.restart():location.reload()};
 window.appUpdateStatus=m=>{$('chkMsg').textContent=m};
 $('chk').onclick=()=>{if(A){$('chkMsg').textContent='Checking…';A.checkUpdate()}else $('chkMsg').textContent='Updates are checked automatically in the Android app.'};
-$('chk').parentElement.hidden=false;
+$('upd').onclick=()=>{A?A.restart():location.reload()};
 window.appBack=()=>{const o=document.querySelector('.scrim.on');if(o){close();return true}if(view!=='home'){go('home');return true}return false};
-render();
+render();showSync();startSync();
+addEventListener('online',()=>flush());
 }
 </script>
 </body>
